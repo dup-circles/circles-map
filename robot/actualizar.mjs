@@ -105,13 +105,17 @@ const cache = new Map();
 async function geocodificar(q, pais = "", soloCiudad = false) {
   const clave = `${q}|${pais}|${soloCiudad}`;
   if (cache.has(clave)) return cache.get(clave);
-  let u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(q)}`;
+  let u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&accept-language=en&q=${encodeURIComponent(q)}`;
   if (pais) u += `&countrycodes=${pais.toLowerCase()}`;
   if (soloCiudad) u += `&featureType=city`;
   let res = null;
   try {
     const r = await fetch(u, { headers: { "User-Agent": UA } });
-    if (r.ok) { const j = await r.json(); if (j[0]) res = { lat: +j[0].lat, lng: +j[0].lon }; }
+    if (r.ok) {
+      const j = await r.json();
+      // numero: el resultado trae número de casa; categoria: tipo de lugar (highway = una calle, amenity = un centro, etc.)
+      if (j[0]) res = { lat: +j[0].lat, lng: +j[0].lon, numero: !!(j[0].address && j[0].address.house_number), categoria: j[0].category || "" };
+    }
   } catch (e) { res = null; }
   await sleep(1100); // política de Nominatim: 1 pedido por segundo
   cache.set(clave, res);
@@ -149,7 +153,8 @@ async function photon(q, pais = "") {
         if (pais && (p.countrycode || "").toUpperCase() !== pais) return false;
         return p.type === "house" || p.type === "street" || !["place", "boundary"].includes(p.osm_key);
       });
-      if (ok) res = { lat: ok.geometry.coordinates[1], lng: ok.geometry.coordinates[0] };
+      if (ok) res = { lat: ok.geometry.coordinates[1], lng: ok.geometry.coordinates[0],
+        numero: !!ok.properties.housenumber, categoria: ok.properties.osm_key || "" };
     }
   } catch (e) { res = null; }
   await sleep(1100);
@@ -207,14 +212,27 @@ async function buscarExacta(f) {
   }
   if (calle && cp) variantes.push([calle, cp, pais]);
   // El nombre del lugar solo ayuda si además hay calle: sin calle, lo que encuentra no es confiable (pasó con Santa Barbara)
-  if (calle && venue && ciudad && !/^(none|unknown|variable)/i.test(venue)) variantes.push([venue, ciudad, est, pais]);
+  const qVenue = calle && venue && ciudad && !/^(none|unknown|variable)/i.test(venue) ? [venue, ciudad, est, pais].filter(Boolean).join(", ") : "";
+  if (qVenue) variantes.push([venue, ciudad, est, pais]);
   const consultas = [...new Set(variantes.map(v => v.filter(Boolean).join(", ")))];
   if (!consultas.length) return null;
   const ref = await referencia(f);
-  for (const q of consultas) { const p = await geocodificar(q, cod); if (p && cerca(p, ref)) return p; }
-  for (const q of consultas) { const p = await photon(q, cod); if (p && cerca(p, ref)) return p; }   // segundo buscador
-  return null;
+  // Si la calle tiene número, solo es exacto un resultado con número de casa, o el lugar buscado por su nombre.
+  // Sin esto, el buscador puede devolver la calle o algo con un nombre parecido y el pin queda mal sin aviso (pasó con Ann Arbor).
+  const conNumero = /\d/.test(calle);
+  const precisa = (p, q) => !conNumero || p.numero || (q === qVenue && CAT_LUGAR.has(p.categoria));
+  let enLaCalle = null;   // primer resultado cercano pero sin el número: se usa si no aparece nada mejor
+  for (const buscar of [geocodificar, photon])   // Nominatim primero; Photon como segundo buscador
+    for (const q of consultas) {
+      const p = await buscar(q, cod);
+      if (!p || !cerca(p, ref)) continue;
+      if (precisa(p, q)) return p;
+      if (!enLaCalle) enLaCalle = { ...p, enLaCalle: true };
+    }
+  return enLaCalle;
 }
+// Tipos de lugar que cuentan como "el lugar exacto" cuando se lo encuentra por su nombre (centro, iglesia, edificio…)
+const CAT_LUGAR = new Set(["amenity", "building", "leisure", "tourism", "office", "shop", "club", "craft", "historic", "healthcare"]);
 async function buscarAproximada(f) {
   const ciudad = limpiarCiudad(f[F.ciudad]), cp = txt(f[F.cp]), pais = limpiarPais(f[F.pais]), est = txt(f[F.estado]);
   const cod = codigoPais(f[F.pais]);
@@ -247,8 +265,9 @@ const APROX_VIEJO = "Ubicación aproximada (centro de la ciudad): revisar direcc
 const APROX_ANTERIOR = "Ubicación aproximada (centro de la ciudad). Si corregís la dirección, borrá Latitude y Longitude para que el robot vuelva a buscar";
 const APROX = "Ubicación aproximada (centro de la ciudad): no se encontró la dirección exacta. Si la corregís, borrá Latitude y Longitude para que el robot vuelva a buscar";
 const NO_ENCONTRADA = "Dirección no encontrada: corregirla o cargar Latitude y Longitude a mano";
+const EN_CALLE = "Ubicación aproximada (sobre la calle, sin el número exacto): revisar el pin. Si está mal, cargá Latitude y Longitude a mano y vaciá este campo";
 const cambios = [];
-let ubicados = 0, mejorados = 0, aproximados = 0, sinUbicar = 0, avisos = 0;
+let ubicados = 0, mejorados = 0, aproximados = 0, sinUbicar = 0, avisos = 0, enCalle = 0;
 for (const rec of records) {
   const f = rec.fields;
   const tiene = num(f[F.lat]) !== null && num(f[F.lng]) !== null;
@@ -256,10 +275,11 @@ for (const rec of records) {
   if (tiene && estado !== APROX_VIEJO && estado !== APROX_ANTERIOR) continue;   // ya ubicado, o aproximado ya revisado
   const exacta = await buscarExacta(f);
   if (exacta) {
-    tiene ? mejorados++ : ubicados++;
+    if (exacta.enLaCalle) enCalle++; else tiene ? mejorados++ : ubicados++;
     const aviso = await avisoCP(f, exacta);
     if (aviso) avisos++;
-    cambios.push({ id: rec.id, fields: { [F.lat]: exacta.lat.toFixed(6), [F.lng]: exacta.lng.toFixed(6), [ESTADO_CAMPO]: aviso } });
+    const estadoNuevo = exacta.enLaCalle ? (aviso ? `${EN_CALLE} — ${aviso}` : EN_CALLE) : aviso;
+    cambios.push({ id: rec.id, fields: { [F.lat]: exacta.lat.toFixed(6), [F.lng]: exacta.lng.toFixed(6), [ESTADO_CAMPO]: estadoNuevo } });
     f[F.lat] = exacta.lat.toFixed(6); f[F.lng] = exacta.lng.toFixed(6);
     continue;
   }
@@ -277,7 +297,7 @@ for (const rec of records) {
   }
 }
 // --- Revisión opcional: pines a más de 30 km de su ciudad (se activa desde el botón Run workflow) ---
-let lejos = 0;
+let lejos = 0, enCalleViejos = 0;
 if (process.env.REVISAR === "1") {
   const tocados = new Set(cambios.map(c => c.id));
   for (const rec of records) {
@@ -288,7 +308,17 @@ if (process.env.REVISAR === "1") {
     const ref = await referencia(f);
     if (!ref) continue;
     const dCiudad = distKm({ lat, lng }, ref);
-    if (dCiudad <= MAX_KM) continue;                         // cerca de la ciudad: OK
+    if (dCiudad <= MAX_KM) {
+      // Cerca de la ciudad. Falta ver si el pin quedó sobre la calle y no en el número (error anterior a este control).
+      // Solo se marca si el pin coincide con ese resultado sin número: un pin corregido a mano queda en otro lado y no se toca.
+      if (!/\d/.test(limpiarCalle(f[F.calle]))) continue;
+      const p = await buscarExacta(f);
+      if (p && p.enLaCalle && distKm({ lat, lng }, p) < 0.2) {
+        enCalleViejos++;
+        cambios.push({ id: rec.id, fields: { [ESTADO_CAMPO]: EN_CALLE } });
+      }
+      continue;
+    }
     // Lejos de la ciudad: se compara también con el código postal. Si está cerca de uno de los dos, no hay alarma
     // (la ciudad puede tener nombre repetido o estar mal cargada, como Mystic o Gifu)
     const cp = txt(f[F.cp]);
@@ -299,13 +329,13 @@ if (process.env.REVISAR === "1") {
     const detalle = dCP !== null ? `, a ${Math.round(dCP)} km del código postal ${cp}` : " (sin código postal para comparar)";
     cambios.push({ id: rec.id, fields: { [ESTADO_CAMPO]: `Revisar ubicación: el pin está a ${Math.round(dCiudad)} km de ${limpiarCiudad(f[F.ciudad])}${detalle}` } });
   }
-  console.log(`Revisión: ${lejos} pines lejos de su ciudad`);
+  console.log(`Revisión: ${lejos} pines lejos de su ciudad, ${enCalleViejos} pines sobre la calle sin el número`);
 }
 
 for (let i = 0; i < cambios.length; i += 10) {
   await airtable("", { method: "PATCH", body: JSON.stringify({ records: cambios.slice(i, i + 10) }) });
 }
-console.log(`Coordenadas: ${ubicados} nuevas exactas, ${mejorados} aproximadas mejoradas a exactas, ${aproximados} aproximadas, ${sinUbicar} sin ubicar, ${avisos} con aviso de código postal`);
+console.log(`Coordenadas: ${ubicados} nuevas exactas, ${mejorados} aproximadas mejoradas a exactas, ${enCalle} sobre la calle sin el número, ${aproximados} aproximadas, ${sinUbicar} sin ubicar, ${avisos} con aviso de código postal`);
 
 // --- Datos y fotos de los círculos publicados -------------------------------------
 await mkdir(`${OUT}/data`, { recursive: true });
