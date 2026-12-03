@@ -839,10 +839,19 @@ function popupHTML(c){
   if (c.email && c.email.includes("@")){ const [u,dm]=c.email.split("@"); a.push(`<a href="#" data-mail="${esc(u)}|${esc(dm)}">Email</a>`); }
   if (c["Facebook link"]) a.push(`<a href="${esc(c["Facebook link"])}" target="_blank" rel="noopener">Facebook</a>`);
   if (c["Button Link"]) a.push(`<a href="${esc(c["Button Link"])}" target="_blank" rel="noopener">Website</a>`);
-  if (!(c.aprox && c.sinDir)) {
-    // street address listed: search it; no street: open the pin coordinates
-    const q = !c.sinDir && c.Address ? c.Address : `${c.Latitude},${c.Longitude}`;
-    a.push(`<a class="go" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" target="_blank" rel="noopener">Google Maps</a>`);
+  {
+    // street address listed: search it; exact pin without street: open the pin coordinates;
+    // approximate pin without street: search the town (city, state, country), never the invented city-center point
+    let q;
+    if (!c.sinDir && c.Address) q = c.Address;
+    else if (!c.aprox) q = `${c.Latitude},${c.Longitude}`;
+    else {
+      const partes = (c.Address || "").split(", ");
+      const i = c.City ? partes.indexOf(c.City) : -1;
+      q = i >= 0 ? partes.slice(i).filter(p => !/\d/.test(p)).join(", ")   // from the city on, without postal code
+                 : [c.City, c.Country !== "No country" ? c.Country : ""].filter(Boolean).join(", ");
+    }
+    if (q) a.push(`<a class="go" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" target="_blank" rel="noopener">Google Maps</a>`);
   }
   return `<div class="pop">
     ${c.foto ? `<img class="pop-foto" src="fotos/${encodeURIComponent(c.foto)}" loading="lazy" alt="Photo of ${esc(c.Name)}" title="Click to enlarge">` : ""}
