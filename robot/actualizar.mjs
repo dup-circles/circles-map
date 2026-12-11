@@ -7,6 +7,7 @@
 // Solo escribe en Airtable los campos Latitude, Longitude y "Estado mapa".
 
 import { mkdir, writeFile, copyFile } from "node:fs/promises";
+import { parsePhoneNumberFromString, getCountryCallingCode } from "libphonenumber-js/max";   // lo instala el workflow
 
 const TOKEN = process.env.AIRTABLE_TOKEN;
 if (!TOKEN) { console.error("Falta el secreto AIRTABLE_TOKEN"); process.exit(1); }
@@ -76,6 +77,41 @@ const CODIGOS = new Map();
 }
 // Acepta también la forma "Korea, Republic of" / "Iran, Islamic Republic of" (usa lo que va antes de la coma)
 const codigoPais = p => { const t = txt(p); return CODIGOS.get(sinTildes(t)) || CODIGOS.get(sinTildes(t.split(",")[0])) || ""; };
+
+// Teléfono a formato internacional (+código de país), usando el país del círculo.
+// Acepta lo que deja el formulario: "(56) (9) 68039049", "(0031) (6) 18887523", "1-503-245-7339", "(331) 411-7292"…
+// Devuelve null si no es un número posible: el mapa entonces no muestra botones de teléfono (antes salían rotos).
+// whatsapp = false solo si es seguro un fijo; en EE. UU./Canadá no se distingue y queda true.
+function telefonoInternacional(texto, iso) {
+  const t = txt(texto).replace(/[​-‏‪-‮⁦-⁩]/g, "").trim();
+  if (!/\d/.test(t)) return null;
+  let cc = "";
+  try { cc = iso ? getCountryCallingCode(iso) : ""; } catch { iso = ""; }
+  const grupos = [...t.matchAll(/\(([^)]*)\)/g)].map(m => m[1].replace(/\D/g, ""));
+  const resto = t.replace(/\([^)]*\)/g, " ").replace(/\D/g, "");
+  const cand = [];
+  if (grupos.length >= 2) {   // formato del formulario: (código de país) (área) número
+    const a = grupos[0].replace(/^0+/, "");
+    if (a && (a === cc || /^\s*\(?\+/.test(t))) cand.push("+" + a + grupos.slice(1).join("").replace(/^0+/, "") + resto);
+    cand.push(grupos.join("") + resto);                         // o el primer paréntesis era el área (falta el país)
+  }
+  if (/^\s*(\+|00)/.test(t)) cand.push("+" + t.replace(/^\s*(\+|00)/, "").replace(/\D/g, ""));
+  cand.push(t.replace(/\D/g, ""));
+  if (grupos.length >= 2) {
+    const a = grupos[0].replace(/^0+/, "");
+    if (a === cc || /^\s*\(?\+/.test(t)) cand.push("+" + a + resto.replace(/^0+/, ""));            // sobra el paréntesis del medio
+    if (a && a !== cc) cand.push("+" + a + grupos.slice(1).join("").replace(/^0+/, "") + resto);   // número de otro país
+  }
+  for (const c of cand) {
+    let p = null;
+    try { p = c.startsWith("+") ? parsePhoneNumberFromString(c) : parsePhoneNumberFromString(c, iso || undefined); } catch { p = null; }
+    if (p && p.isValid()) {
+      const tipo = p.getType();
+      return { numero: p.number, whatsapp: !["FIXED_LINE", "TOLL_FREE", "PREMIUM_RATE", "SHARED_COST"].includes(tipo) };
+    }
+  }
+  return null;
+}
 
 async function airtable(path, opts = {}) {
   for (let intento = 0; intento < 5; intento++) {
@@ -343,6 +379,7 @@ await mkdir(`${OUT}/fotos`, { recursive: true });
 await copyFile("index.html", `${OUT}/index.html`);
 
 const publicados = [];
+const telInvalidos = [];
 let fotosOk = 0, fotosError = 0;
 for (const rec of records) {
   const f = rec.fields;
@@ -365,9 +402,11 @@ for (const rec of records) {
   }
   const contacto = [txt(f[F.nombrePila]), txt(f[F.apellido])].filter(Boolean).join(" ");
   const direccion = [txt(f[F.calle]), txt(f[F.ciudad]), txt(f[F.estado]), txt(f[F.cp]), txt(f[F.pais])].filter(Boolean).join(", ");
+  const tel = txt(f[F.tel]) ? telefonoInternacional(f[F.tel], codigoPais(f[F.pais])) : null;
+  if (txt(f[F.tel]) && !tel) telInvalidos.push(id);
   publicados.push({
     id, nombre: txt(f[F.nombre]), pais: txt(f[F.pais]), ciudad: txt(f[F.ciudad]), venue: txt(f[F.venue]),
-    direccion, contacto, telefono: txt(f[F.tel]), email: txt(f[F.email]),
+    direccion, contacto, telefono: tel ? tel.numero : "", whatsapp: tel ? tel.whatsapp : false, email: txt(f[F.email]),
     frecuencia: txt(f[F.frecuencia]), comentarios: txt(f[F.comentarios]),
     web: urlDe(f[F.web]),
     actualizado: txt(f[F.modificado]).slice(0, 10), foto, lat, lng,
@@ -377,3 +416,4 @@ for (const rec of records) {
 }
 await writeFile(`${OUT}/data/circulos.json`, JSON.stringify(publicados));
 console.log(`Publicados en el mapa: ${publicados.length} (fotos: ${fotosOk} ok, ${fotosError} con error)`);
+console.log(`Teléfonos no válidos (sin botones de teléfono en el mapa): ${telInvalidos.length ? telInvalidos.join(", ") : "ninguno"}`);
