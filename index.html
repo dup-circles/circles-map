@@ -740,8 +740,15 @@ li button:focus-visible{outline:2px solid var(--teal)}
 .actions a.wa{background:var(--teal);border-color:var(--teal);color:#fff}
 .actions a.go{background:var(--ink);border-color:var(--ink);color:var(--card)}
 .actions a:hover{border-color:var(--ink)}
-.pop .note{white-space:pre-line;margin-top:10px;font-size:13px;color:var(--ink)}
-.pop .upd{margin-top:8px;font-size:12px}
+.pop .row{display:grid;grid-template-columns:62px 1fr;gap:8px;margin:0 0 7px;font-size:14px;line-height:1.4}
+.pop .lab{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding-top:2px}
+.pop .val{color:var(--ink);overflow-wrap:anywhere}
+.pop .val .venue{font-weight:600;display:block}
+.pop .note{white-space:pre-line;margin:10px 0 0;font-size:13.5px;line-height:1.45;color:var(--ink);padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.pop .meta{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:12px 0}
+.pop .cid{font-size:13px;font-weight:700;color:var(--cid,var(--teal))}
+.pop .upd{font-size:12px;color:var(--muted)}
+.pop .actions{border-top:1px solid var(--line);padding-top:12px;margin-top:0}
 .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;z-index:500;pointer-events:none}
 .country{border-radius:10px}
 .country summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;font-family:var(--head);font-weight:600;font-size:15px}
@@ -761,8 +768,8 @@ li button:focus-visible{outline:2px solid var(--teal)}
 
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#E6ECEA;--muted:#A3B0AD;--paper:#141B1A;--card:#1C2524;--line:#2E3a38;--sea:#0F1A20;--land:#26302E;--border:#4A5755;--sun-deep:#F2C25A}}
-:root[data-theme="dark"]{--ink:#E6ECEA;--muted:#A3B0AD;--paper:#141B1A;--card:#1C2524;--line:#2E3a38;--sea:#0F1A20;--land:#26302E;--border:#4A5755;--sun-deep:#F2C25A}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#E6ECEA;--muted:#A3B0AD;--paper:#141B1A;--card:#1C2524;--line:#2E3a38;--sea:#0F1A20;--land:#26302E;--border:#4A5755;--sun-deep:#F2C25A;--cid:#6CC9BC}}
+:root[data-theme="dark"]{--ink:#E6ECEA;--muted:#A3B0AD;--paper:#141B1A;--card:#1C2524;--line:#2E3a38;--sea:#0F1A20;--land:#26302E;--border:#4A5755;--sun-deep:#F2C25A;--cid:#6CC9BC}
 .demo-note{background:var(--card);color:var(--ink);border-bottom:1px solid var(--line)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
 .pop .freq{background:color-mix(in srgb,var(--sun) 22%,transparent)}
@@ -858,14 +865,13 @@ function popupHTML(c){
     <div class="body">
       <h2>${esc(c.Name)}</h2>
       ${c.aprox ? `<span class="aprox-note">${c.sinDir ? "Exact location not listed — contact the organizer" : "Approximate pin — see address"}</span>` : ""}
-      ${c.venue ? `<p>${esc(c.venue)}</p>` : ""}
-      ${c.Address ? `<p>${esc(c.Address)}</p>` : ""}
-      ${c.contacto ? `<p>Contact: ${esc(c.contacto)}</p>` : ""}
-      ${c.frecuencia ? `<span class="freq">${esc(c.frecuencia)}</span>` : ""}
+      ${(c.venue || c.Address) ? `<div class="row"><span class="lab">Where</span><span class="val">${c.venue ? `<span class="venue">${esc(c.venue)}</span>` : ""}${c.Address ? esc(c.Address) : ""}</span></div>` : ""}
+      ${c.frecuencia ? `<div class="row"><span class="lab">When</span><span class="val">${esc(c.frecuencia)}</span></div>` : ""}
+      ${c.contacto ? `<div class="row"><span class="lab">Contact</span><span class="val">${esc(c.contacto)}</span></div>` : ""}
       ${c.raw ? `<p class="note">${esc(c.raw)}</p>` : ""}
-      <div class="actions">${a.join("")}</div>
       ${c.comentarios ? `<p class="note">${esc(c.comentarios)}</p>` : ""}
-      ${(c.id || c.actualizado) ? `<p class="upd">${[c.id ? `Circle ID: ${esc(c.id)}` : "", c.actualizado ? `Updated: ${esc(c.actualizado)}` : ""].filter(Boolean).join(" · ")}</p>` : ""}
+      ${(c.id || c.actualizado) ? `<div class="meta">${c.id ? `<span class="cid">Circle ID: ${esc(c.id)}</span>` : ""}${c.actualizado ? `<span class="upd">Updated ${esc(c.actualizado)}</span>` : ""}</div>` : ""}
+      ${a.length ? `<div class="actions">${a.join("")}</div>` : ""}
     </div></div>`;
 }
 
