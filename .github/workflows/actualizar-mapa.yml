@@ -34,6 +34,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Instalar la librería de teléfonos
+        run: npm install --no-save libphonenumber-js@1.13.18
+
       - name: Leer Airtable y armar los datos
         run: node robot/actualizar.mjs
         env:
