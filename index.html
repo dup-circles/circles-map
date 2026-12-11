@@ -825,7 +825,7 @@ try {
 const DATA = RAW.map(c => ({
   Name: c.nombre, Address: c.direccion, Latitude: c.lat, Longitude: c.lng,
   Country: c.pais || "No country", City: c.ciudad,
-  venue: c.venue, contacto: c.contacto, tel: c.telefono, email: c.email,
+  venue: c.venue, contacto: c.contacto, tel: c.telefono, wa: c.whatsapp !== false, email: c.email,
   frecuencia: c.frecuencia, comentarios: c.comentarios, actualizado: c.actualizado, id: c.id,
   "Button Link": c.web, "Facebook link": "", foto: c.foto, hue: null, aprox: !!c.aprox, sinDir: !!c.sinDireccion
 }));
@@ -840,7 +840,7 @@ function popupHTML(c){
   const a = [];
   if (c.tel){
     const d = c.tel.replace(/\D/g,"");
-    a.push(`<a class="wa" href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp</a>`);
+    if (c.wa) a.push(`<a class="wa" href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp</a>`);
     a.push(`<a href="tel:+${d}">Call</a>`);
   }
   if (c.email && c.email.includes("@")){ const [u,dm]=c.email.split("@"); a.push(`<a href="#" data-mail="${esc(u)}|${esc(dm)}">Email</a>`); }
