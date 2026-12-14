@@ -404,8 +404,9 @@ for (const rec of records) {
   const direccion = [txt(f[F.calle]), txt(f[F.ciudad]), txt(f[F.estado]), txt(f[F.cp]), txt(f[F.pais])].filter(Boolean).join(", ");
   const tel = txt(f[F.tel]) ? telefonoInternacional(f[F.tel], codigoPais(f[F.pais])) : null;
   if (txt(f[F.tel]) && !tel) telInvalidos.push(id);
+  // "calle" va suelta: la ficha muestra solo lugar, calle y ciudad
   publicados.push({
-    id, nombre: txt(f[F.nombre]), pais: txt(f[F.pais]), ciudad: txt(f[F.ciudad]), venue: txt(f[F.venue]),
+    id, nombre: txt(f[F.nombre]), pais: txt(f[F.pais]), ciudad: txt(f[F.ciudad]), venue: txt(f[F.venue]), calle: txt(f[F.calle]),
     direccion, contacto, telefono: tel ? tel.numero : "", whatsapp: tel ? tel.whatsapp : false, email: txt(f[F.email]),
     frecuencia: txt(f[F.frecuencia]), comentarios: txt(f[F.comentarios]),
     web: urlDe(f[F.web]),
