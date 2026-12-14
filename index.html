@@ -749,6 +749,7 @@ li button:focus-visible{outline:2px solid var(--teal)}
 .pop .cid{font-size:13px;font-weight:700;color:var(--cid,var(--teal))}
 .pop .upd{font-size:12px;color:var(--muted)}
 .pop .actions{border-top:1px solid var(--line);padding-top:12px;margin-top:0}
+.leaflet-popup-scrolled:not(.fin){-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 48px),transparent)}
 .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;z-index:500;pointer-events:none}
 .country{border-radius:10px}
 .country summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;font-family:var(--head);font-weight:600;font-size:15px}
@@ -911,6 +912,15 @@ const icon = (active, aprox) => { const t = aprox ? 30 : 36;   // exacto: 36 px 
   return L.divIcon({className:"", html:`<div class="marker${active?" active":""}${aprox?" aprox":""}"></div>`, iconSize:[t,t], iconAnchor:[t/2,t/2], popupAnchor:[0,-(t/2+1)]}); };
 const cluster = L.markerClusterGroup({showCoverageOnHover:false, zoomToBoundsOnClick:false, maxClusterRadius:45, spiderfyDistanceMultiplier:1.6, spiderLegPolylineOptions:{weight:1.5, color:"#9A6B05", opacity:0.6},
   iconCreateFunction: cl => L.divIcon({className:"", html:`<div class="marker cluster-logo"><span class="cl-n">${cl.getChildCount()}</span></div>`, iconSize:[36,36]})});
+// Ficha nunca más alta que el mapa (en celular): si no, el mapa se corre, el pin sale de la vista y la ficha se cierra sola.
+// Si el contenido no entra, la ficha hace scroll por dentro, con un degradé abajo mientras quede contenido por ver.
+const abrirFicha = L.Popup.prototype.onAdd;
+L.Popup.prototype.onAdd = function(m){ this.options.maxHeight = Math.max(220, m.getSize().y - 80); return abrirFicha.call(this, m); };
+map.on("popupopen", e => {
+  const c = e.popup.getElement().querySelector(".leaflet-popup-content");
+  const marcar = () => c.classList.toggle("fin", c.scrollTop + c.clientHeight >= c.scrollHeight - 4);
+  marcar(); c.addEventListener("scroll", marcar, {passive:true});
+});
 const markers = DATA.map(c => {
   const m = L.marker([c.Latitude,c.Longitude],{icon:icon(false, c.aprox), title:c.Name}).bindPopup(popupHTML(c),{maxWidth:290});
   m.on("popupopen",()=>m.setIcon(icon(true, c.aprox)));
