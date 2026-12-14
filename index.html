@@ -826,7 +826,7 @@ try {
 const DATA = RAW.map(c => ({
   Name: c.nombre, Address: c.direccion, Latitude: c.lat, Longitude: c.lng,
   Country: c.pais || "No country", City: c.ciudad,
-  venue: c.venue, contacto: c.contacto, tel: c.telefono, wa: c.whatsapp !== false, email: c.email,
+  venue: c.venue, calle: c.calle, contacto: c.contacto, tel: c.telefono, wa: c.whatsapp !== false, email: c.email,
   frecuencia: c.frecuencia, comentarios: c.comentarios, actualizado: c.actualizado, id: c.id,
   "Button Link": c.web, "Facebook link": "", foto: c.foto, hue: null, aprox: !!c.aprox, sinDir: !!c.sinDireccion
 }));
@@ -837,6 +837,17 @@ function placeholder(hue){
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+// "Where": lugar (si no repite la calle o la ciudad), calle y ciudad. Sin barrio, provincia, código postal ni país.
+// Con datos viejos (sin "calle") muestra la dirección completa como antes.
+function donde(c){
+  const n = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const lineas = c.calle === undefined ? [c.Address] : [c.calle, c.City];
+  const ok = lineas.map(l => String(l || "").trim()).filter(Boolean);
+  const v = String(c.venue || "").trim();
+  const venue = v && !ok.some(l => n(l).includes(n(v))) ? v : "";
+  if (!venue && !ok.length) return "";
+  return `<div class="row"><span class="lab">Where</span><span class="val">${venue ? `<span class="venue">${esc(venue)}</span>` : ""}${ok.map(esc).join("<br>")}</span></div>`;
+}
 function popupHTML(c){
   const a = [];
   if (c.tel){
@@ -866,7 +877,7 @@ function popupHTML(c){
     <div class="body">
       <h2>${esc(c.Name)}</h2>
       ${c.aprox ? `<span class="aprox-note">${c.sinDir ? "Exact location not listed — contact the organizer" : "Approximate pin — see address"}</span>` : ""}
-      ${(c.venue || c.Address) ? `<div class="row"><span class="lab">Where</span><span class="val">${c.venue ? `<span class="venue">${esc(c.venue)}</span>` : ""}${c.Address ? esc(c.Address) : ""}</span></div>` : ""}
+      ${donde(c)}
       ${c.frecuencia ? `<div class="row"><span class="lab">When</span><span class="val">${esc(c.frecuencia)}</span></div>` : ""}
       ${c.contacto ? `<div class="row"><span class="lab">Contact</span><span class="val">${esc(c.contacto)}</span></div>` : ""}
       ${c.raw ? `<p class="note">${esc(c.raw)}</p>` : ""}
