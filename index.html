@@ -801,7 +801,7 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
     <div class="head">
       <h1>Dances of Universal Peace Circles</h1>
       <p class="sub">Find a circle near you and get in touch.</p>
-      <input class="search" id="q" type="search" placeholder="Search by name, city or country" aria-label="Search circles">
+      <input class="search" id="q" type="search" placeholder="Search by name, city, country or Circle ID" aria-label="Search circles">
       <div class="count" id="count"></div>
       <div class="legend-aprox"><i aria-hidden="true"></i>Dashed pin: approximate location</div>
       <div class="missing"><span>Can't find your circle, or have a question?</span><a class="missing-btn" href="mailto:matias@dancesofuniversalpeace.org?subject=Dance%20Circles%20Map">Email us</a></div>
@@ -839,6 +839,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 
 // "Where": lugar (si no repite la calle o la ciudad), calle y ciudad. Sin barrio, provincia, código postal ni país.
 // Con datos viejos (sin "calle") muestra la dirección completa como antes.
+// Lista de la izquierda: solo calle y ciudad (con datos viejos, la dirección completa)
+const lugarCorto = c => c.calle === undefined ? (c.Address || "") : [c.calle, c.City].map(x => String(x || "").trim()).filter(Boolean).join(", ");
 function donde(c){
   const n = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
   const lineas = c.calle === undefined ? [c.Address] : [c.calle, c.City];
@@ -1027,9 +1029,12 @@ const list = document.getElementById("list"), count = document.getElementById("c
 const norm = s => String(s).toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"");
 function render(q){
   const n = norm(q.trim()); list.innerHTML = ""; const vis = [];
+  // Circle ID: "DUP-0123", "dup 123", "DPU0123" → solo ese círculo; "0123" o "123" también lo encuentra por texto
+  const mId = n.replace(/[\s_]/g, "").match(/^(?:dup|dpu)-?0*(\d{1,4})$/);
+  const idBuscado = mId ? "DUP-" + mId[1].padStart(4, "0") : "";
   const byCountry = new Map();
   DATA.forEach((c,i) => {
-    if (n && !norm([c.Name,c.Address,c.City,c.Country].join(" ")).includes(n)) return;
+    if (idBuscado ? c.id !== idBuscado : n && !norm([c.Name,c.Address,c.City,c.Country,c.id].join(" ")).includes(n)) return;
     vis.push(markers[i]);
     const k = c.Country || "No country";
     if (!byCountry.has(k)) byCountry.set(k, []);
@@ -1045,7 +1050,7 @@ function render(q){
     const ul = det.querySelector("ul");
     idx.forEach(i => {
       const c = DATA[i], it = document.createElement("li");
-      it.innerHTML = `<button type="button"><span class="ring" aria-hidden="true"></span><span><span class="li-name">${esc(c.Name)}</span><br><span class="li-place">${esc(c.Address||"")}</span></span></button>`;
+      it.innerHTML = `<button type="button"><span class="ring" aria-hidden="true"></span><span><span class="li-name">${esc(c.Name)}</span><br><span class="li-place">${esc(lugarCorto(c))}</span></span></button>`;
       it.firstChild.addEventListener("click", () => focusMarker(markers[i], !!c.aprox));
       ul.appendChild(it);
     });
@@ -1054,7 +1059,7 @@ function render(q){
   cluster.clearLayers(); cluster.addLayers(vis);
   const shown = vis.length, nc = byCountry.size;
   count.textContent = (shown === 1 ? "1 circle" : `${shown} circles`) + (nc ? ` in ${nc} ${nc === 1 ? "country" : "countries"}` : "");
-  if (!shown) list.innerHTML = `<li class="empty">No circles match that name or place. Try searching by country.</li>`;
+  if (!shown) list.innerHTML = `<li class="empty">No circles match that name, place or Circle ID. Try searching by country.</li>`;
 }
 // Lightbox: enlarge popup photo, with zoom (buttons, wheel, double-click, pinch) and drag
 const lb = document.createElement("div");
