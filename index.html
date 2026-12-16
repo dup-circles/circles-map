@@ -935,11 +935,13 @@ map.on("popupopen", e => {
   marcar(); c.addEventListener("scroll", marcar, {passive:true});
 });
 const markers = DATA.map(c => {
-  const m = L.marker([c.Latitude,c.Longitude],{icon:icon(false, c.aprox), title:c.Name}).bindPopup(popupHTML(c),{maxWidth:290});
+  const m = L.marker([c.Latitude,c.Longitude],{icon:icon(false, c.aprox), title:c.Name}).bindPopup(popupHTML(c),{maxWidth:290, autoPan:false});
   // Clic en el pin: mismo acercamiento que la lista (exactos a nivel calle, aproximados a nivel ciudad) y abre la ficha
   m.off("click", m._openPopup);
   m.on("click", () => focusMarker(m, c.aprox));
-  m.on("popupopen",()=>m.setIcon(icon(true, c.aprox)));
+  m.on("popupopen",()=>{ m.setIcon(icon(true, c.aprox)); requestAnimationFrame(() => centrarFicha(m));
+    const img = m.getPopup().getElement().querySelector("img.pop-foto");   // la foto cambia el alto de la ficha al cargar
+    if (img && !img.complete) img.addEventListener("load", () => centrarFicha(m), {once:true}); });
   m.on("popupclose",()=>m.setIcon(icon(false, c.aprox)));
   return m;
 });
@@ -979,10 +981,25 @@ function openFan(cl){
 // Ejecuta fn cuando terminan el movimiento del mapa y la reorganización de grupos
 function afterMove(fn){ map.once("moveend", () => setTimeout(fn, 350)); }
 
-// Clic en la lista: acerca a nivel de calle (15) y abre el popup.
-// Los pines aproximados (centro de la ciudad) se acercan menos (13): mostrar calles daría una precisión que no tienen.
+// Clic en un pin o en la lista: acerca (exactos 13, aproximados 11) y abre la ficha.
+// Los pines aproximados se acercan menos: mostrar más detalle daría una precisión que no tienen.
+// Quien quiera ver calles hace más zoom o abre Google Maps.
 // Si a ese nivel el círculo sigue agrupado con otros, acerca hasta que se separe; si comparten el mismo punto, abre el abanico.
-const ZOOM_LISTA = 15, ZOOM_LISTA_APROX = 13;
+const ZOOM_LISTA = 13, ZOOM_LISTA_APROX = 11;
+// Centra en pantalla el conjunto ficha + pin (no solo el pin), para que la ficha no quede cortada.
+function centrarFicha(m){
+  const pop = m.getPopup(); if (!pop || !pop.isOpen()) return;
+  const r = pop.getElement().getBoundingClientRect(), mr = map.getContainer().getBoundingClientRect();
+  const pinY = map.latLngToContainerPoint(m.getLatLng()).y + 18;
+  const top = r.top - mr.top, bottom = Math.max(r.bottom - mr.top, pinY);
+  const dx = (r.left + r.right) / 2 - mr.left - mr.width / 2, dy = (top + bottom) / 2 - mr.height / 2;
+  if (Math.abs(dx) > 4 || Math.abs(dy) > 4) map.panBy([dx, dy], {duration:0.35});
+}
+// Punto al que volar para que, al abrirse la ficha arriba del pin, el conjunto quede más o menos centrado.
+function centroConFicha(latlng, z){
+  const alto = Math.min(map.getSize().y - 80, 320);
+  return map.unproject(map.project(latlng, z).subtract([0, alto / 2]), z);
+}
 function focusMarker(m, aprox){
   const show = () => { const p = cluster.getVisibleParent(m);
     if (p === m) { m.openPopup(); return; }
@@ -993,7 +1010,7 @@ function focusMarker(m, aprox){
   target = Math.min(target, map.getMaxZoom());
   if (target === map.getZoom() && map.getBounds().pad(-0.1).contains(m.getLatLng())) { show(); return; }
   afterMove(show);
-  map.flyTo(m.getLatLng(), target, {duration:0.8});
+  map.flyTo(centroConFicha(m.getLatLng(), target), target, {duration:0.8});
 }
 cluster.on("clusterclick", e => {
   const cl = e.layer, target = splitZoom(cl);
