@@ -936,6 +936,9 @@ map.on("popupopen", e => {
 });
 const markers = DATA.map(c => {
   const m = L.marker([c.Latitude,c.Longitude],{icon:icon(false, c.aprox), title:c.Name}).bindPopup(popupHTML(c),{maxWidth:290});
+  // Clic en el pin: mismo acercamiento que la lista (exactos a nivel calle, aproximados a nivel ciudad) y abre la ficha
+  m.off("click", m._openPopup);
+  m.on("click", () => focusMarker(m, c.aprox));
   m.on("popupopen",()=>m.setIcon(icon(true, c.aprox)));
   m.on("popupclose",()=>m.setIcon(icon(false, c.aprox)));
   return m;
