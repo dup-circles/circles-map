@@ -42,7 +42,7 @@ const num = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); retu
 // Los dominios sin "https://" solo valen con terminaciones conocidas, para no convertir "St.Louis" o "Ithaca.NY" en links.
 const TLD = new Set("com org net edu gov info io co me app art life community center church online site world earth love dance de uk fr es it nl be ch at au nz ca us ar mx br cl uy pe co ie se dk no fi pl cz pt gr hu ro ru jp in za il tr eu".split(" "));
 const urlDe = v => {
-  const t = txt(v);
+  const t = txt(v).replace(/\\/g, "");   // Airtable guarda "_" como "\\_" en el texto con formato: sin esto el link queda roto
   const m = t.match(/https?:\/\/[^\s<>"\]]+/);
   if (m) return m[0].replace(/[.,;)]+$/, "");   // saca el ")" final de links con formato [texto](link)
   const sinMails = t.replace(/\S+@\S+/g, " ");
