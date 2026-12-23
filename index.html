@@ -1046,7 +1046,8 @@ function aviso(txt){
 }
 
 const list = document.getElementById("list"), count = document.getElementById("count");
-const norm = s => String(s).toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"");
+// Ignora tildes, apóstrofes (rectos o curvos) y puntos: "St Lukes", "St. Luke's" y "St. Luke’s" encuentran lo mismo
+const norm = s => String(s).toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"").replace(/['\u2018\u2019\u02BC.]/g,"");
 function render(q){
   const n = norm(q.trim()); list.innerHTML = ""; const vis = [];
   // Circle ID: "DUP-0123", "dup 123", "DPU0123" → solo ese círculo; "0123" o "123" también lo encuentra por texto
