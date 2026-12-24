@@ -855,7 +855,7 @@ function popupHTML(c){
   if (c.tel){
     const d = c.tel.replace(/\D/g,"");
     if (c.wa) a.push(`<a class="wa" href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp</a>`);
-    a.push(`<a href="tel:+${d}">Call</a>`);
+    a.push(`<a href="tel:+${d}" data-tel="+${d}">Call</a>`);
   }
   if (c.email && c.email.includes("@")){ const [u,dm]=c.email.split("@"); a.push(`<a href="#" data-mail="${esc(u)}|${esc(dm)}">Email</a>`); }
   if (c["Facebook link"]) a.push(`<a href="${esc(c["Facebook link"])}" target="_blank" rel="noopener">Facebook</a>`);
@@ -1027,6 +1027,13 @@ map.on("popupopen", e => {
     el.textContent = addr;                       // muestra la dirección
     copiar(addr).then(ok => aviso(ok ? "Email copied: " + addr : addr));
     setTimeout(() => { location.href = "mailto:" + addr; }, 150);   // abre el programa de correo
+  }));
+  // "Call": muestra y copia el número. En celulares y tablets además abre la llamada; en computadora solo copia.
+  e.popup.getElement().querySelectorAll("[data-tel]").forEach(el => el.addEventListener("click", ev => {
+    if (!matchMedia("(hover: none) and (pointer: coarse)").matches) ev.preventDefault();
+    const num = el.dataset.tel;
+    el.textContent = num;
+    copiar(num).then(ok => aviso(ok ? "Phone copied: " + num : num));
   }));
 });
 async function copiar(t){
