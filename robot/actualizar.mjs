@@ -22,6 +22,7 @@ const F = {
   comentarios: "fldtMpMezNjpJXBD5", web: "fldunr9AuPPO9FVV6",
   modificado: "fldhjjNPI1QdWoRza", foto: "fldFHNtdJyBcuGCno", lat: "fldmtlBCkoXSVTR3M",
   lng: "fldw2oxwHsjLzuTkU", id: "fldBLjQIZ12zpUnH6", publicar: "fldnnKsIDR9RLnomK",
+  whatsapp: "fldczmUxm2Zykp6UE",   // "WhatsApp": Sí / No / vacío
   estado: "flddtHpMGKsW91l48"   // "State/Province" (campo normal, no el de IA)
 };
 const ESTADO_CAMPO = "Estado mapa";
@@ -81,7 +82,8 @@ const codigoPais = p => { const t = txt(p); return CODIGOS.get(sinTildes(t)) || 
 // Teléfono a formato internacional (+código de país), usando el país del círculo.
 // Acepta lo que deja el formulario: "(56) (9) 68039049", "(0031) (6) 18887523", "1-503-245-7339", "(331) 411-7292"…
 // Devuelve null si no es un número posible: el mapa entonces no muestra botones de teléfono (antes salían rotos).
-// whatsapp = false solo si es seguro un fijo; en EE. UU./Canadá no se distingue y queda true.
+// whatsapp = false si es seguro un fijo, y también en los números +1 (EE. UU./Canadá), donde no se distingue un fijo de un celular.
+// El campo "WhatsApp" de Airtable manda sobre esto: ver botonWhatsapp.
 function telefonoInternacional(texto, iso) {
   const t = txt(texto).replace(/[​-‏‪-‮⁦-⁩]/g, "").trim();
   if (!/\d/.test(t)) return null;
@@ -107,10 +109,17 @@ function telefonoInternacional(texto, iso) {
     try { p = c.startsWith("+") ? parsePhoneNumberFromString(c) : parsePhoneNumberFromString(c, iso || undefined); } catch { p = null; }
     if (p && p.isValid()) {
       const tipo = p.getType();
-      return { numero: p.number, whatsapp: !["FIXED_LINE", "TOLL_FREE", "PREMIUM_RATE", "SHARED_COST"].includes(tipo) };
+      return { numero: p.number, whatsapp: p.countryCallingCode !== "1" && !["FIXED_LINE", "TOLL_FREE", "PREMIUM_RATE", "SHARED_COST"].includes(tipo) };
     }
   }
   return null;
+}
+
+// Botón de WhatsApp: "Sí" lo muestra, "No" lo oculta; vacío = lo que decide telefonoInternacional.
+function botonWhatsapp(campo, tel) {
+  if (!tel) return false;
+  const v = sinTildes(txt(campo));
+  return v === "si" ? true : v === "no" ? false : tel.whatsapp;
 }
 
 async function airtable(path, opts = {}) {
@@ -407,7 +416,7 @@ for (const rec of records) {
   // "calle" va suelta: la ficha muestra solo lugar, calle y ciudad
   publicados.push({
     id, nombre: txt(f[F.nombre]), pais: txt(f[F.pais]), ciudad: txt(f[F.ciudad]), venue: txt(f[F.venue]), calle: txt(f[F.calle]),
-    direccion, contacto, telefono: tel ? tel.numero : "", whatsapp: tel ? tel.whatsapp : false, email: txt(f[F.email]),
+    direccion, contacto, telefono: tel ? tel.numero : "", whatsapp: botonWhatsapp(f[F.whatsapp], tel), email: txt(f[F.email]),
     frecuencia: txt(f[F.frecuencia]), comentarios: txt(f[F.comentarios]),
     web: urlDe(f[F.web]),
     actualizado: txt(f[F.modificado]).slice(0, 10), foto, lat, lng,
@@ -417,4 +426,5 @@ for (const rec of records) {
 }
 await writeFile(`${OUT}/data/circulos.json`, JSON.stringify(publicados));
 console.log(`Publicados en el mapa: ${publicados.length} (fotos: ${fotosOk} ok, ${fotosError} con error)`);
+console.log(`Botones de WhatsApp: ${publicados.filter(p => p.whatsapp).length} de ${publicados.filter(p => p.telefono).length} círculos con teléfono`);
 console.log(`Teléfonos no válidos (sin botones de teléfono en el mapa): ${telInvalidos.length ? telInvalidos.join(", ") : "ninguno"}`);
