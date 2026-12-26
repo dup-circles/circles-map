@@ -730,7 +730,7 @@ li button:focus-visible{outline:2px solid var(--teal)}
 .country-tip::before{display:none}
 .leaflet-popup-content-wrapper{border-radius:14px;padding:0;overflow:hidden}
 .leaflet-popup-content{margin:0;width:290px!important;font-family:var(--body)}
-.pop img{display:block;width:100%;height:150px;object-fit:cover}
+.pop img{display:block;width:100%;height:auto;max-height:220px;object-fit:contain;background:color-mix(in srgb,var(--ink) 8%,var(--card))}   /* foto entera; las verticales, con franjas a los costados */
 .pop .body{padding:14px 16px 16px}
 .pop h2{font-family:var(--head);font-weight:600;font-size:17px;line-height:1.25;margin:0 0 6px}
 .pop p{margin:0 0 4px;font-size:14px;line-height:1.45;color:var(--muted)}
@@ -941,7 +941,8 @@ const markers = DATA.map(c => {
   m.on("click", () => focusMarker(m, c.aprox));
   m.on("popupopen",()=>{ m.setIcon(icon(true, c.aprox)); requestAnimationFrame(() => centrarFicha(m));
     const img = m.getPopup().getElement().querySelector("img.pop-foto");   // la foto cambia el alto de la ficha al cargar
-    if (img && !img.complete) img.addEventListener("load", () => centrarFicha(m), {once:true}); });
+    if (img && !img.complete) img.addEventListener("load", () => { const p = m.getPopup(); if (!p.isOpen()) return;
+      p._updateLayout(); p._updatePosition(); p._contentNode.dispatchEvent(new Event("scroll")); centrarFicha(m); }, {once:true}); });   // recalcula el alto máximo con la foto ya cargada
   m.on("popupclose",()=>m.setIcon(icon(false, c.aprox)));
   return m;
 });
